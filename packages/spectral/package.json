@@ -294,8 +294,8 @@
     "json-schema-to-ts": "^3.1.1",
     "lodash": "^4.18.1",
     "object-sizeof": "^3.0.1",
-    "prettier": "^3.9.9",
-    "safe-stable-stringify": "^3.0.0",
+    "prettier": "^3.10.1",
+    "safe-stable-stringify": "^3.0.1",
     "valid-url": "1.0.9",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
