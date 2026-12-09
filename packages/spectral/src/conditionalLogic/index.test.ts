@@ -1,7 +1,7 @@
 import { fc, test as fcTest } from "@fast-check/vitest";
 import { isAfter, isBefore } from "date-fns";
 import { describe, expect, test } from "vitest";
-import { contains, evaluate, parseDate } from "./index";
+import { contains, evaluate, evaluatesFalse, evaluatesTrue, parseDate } from "./index";
 import {
   BinaryOperator,
   type BooleanExpression,
@@ -362,6 +362,51 @@ describe("evaluate", () => {
       expect(contains({ key: { foo: null, bar: null } }, { foo: null, bar: null })).toStrictEqual(
         false,
       );
+    });
+  });
+
+  describe("evaluatesTrue and evaluatesFalse", () => {
+    test.each([
+      // Booleans
+      { value: true, expected: true },
+      { value: false, expected: false },
+      // Truthy and falsy words, in any case
+      { value: "true", expected: true },
+      { value: "TRUE", expected: true },
+      { value: "t", expected: true },
+      { value: "y", expected: true },
+      { value: "Yes", expected: true },
+      { value: "false", expected: false },
+      { value: "FALSE", expected: false },
+      { value: "f", expected: false },
+      { value: "n", expected: false },
+      { value: "No", expected: false },
+      // Strings that hold a JSON value
+      { value: "1", expected: true },
+      { value: "0", expected: false },
+      { value: "null", expected: false },
+      { value: "[]", expected: true },
+      { value: '"false"', expected: false },
+      // Other strings
+      { value: "hello", expected: true },
+      { value: "", expected: false },
+      // Values that are not strings or booleans
+      { value: 1, expected: true },
+      { value: 0, expected: false },
+      { value: null, expected: false },
+      { value: undefined, expected: false },
+      { value: [], expected: true },
+      { value: {}, expected: true },
+    ])("evaluate $value the same way isTrue and isFalse do", ({ value, expected }) => {
+      expect(evaluate([UnaryOperator.isTrue, value])).toStrictEqual(expected);
+      expect(evaluatesTrue(value)).toStrictEqual(expected);
+      expect(evaluate([UnaryOperator.isFalse, value])).toStrictEqual(!expected);
+      expect(evaluatesFalse(value)).toStrictEqual(!expected);
+    });
+
+    fcTest.prop([fc.anything()])("agree with evaluate for any term", (value) => {
+      expect(evaluatesTrue(value)).toStrictEqual(evaluate([UnaryOperator.isTrue, value]));
+      expect(evaluatesFalse(value)).toStrictEqual(evaluate([UnaryOperator.isFalse, value]));
     });
   });
 

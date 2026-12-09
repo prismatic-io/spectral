@@ -118,13 +118,27 @@ export const isDeepEqual = (left: unknown, right: unknown): boolean => {
   return _isEqual(left, right);
 };
 
-export const evaluatesTrue = (value: string | boolean): boolean => {
-  return typeof value === "string" ? ["t", "true", "y", "yes"].includes(value) : value;
+const TRUE_VALUES = ["t", "true", "y", "yes"];
+const FALSE_VALUES = ["f", "false", "n", "no"];
+
+/** Evaluate a term the way the `isTrue` operator does. "t", "true", "y" and "yes"
+ *  are true and "f", "false", "n" and "no" are false, in any case. Every other
+ *  term is as true as its parsed value is truthy. */
+export const evaluatesTrue = (value: unknown): boolean => {
+  const parsed = parseValue(value);
+  if (typeof parsed === "string") {
+    const lowerValue = parsed.toLowerCase();
+    if (TRUE_VALUES.includes(lowerValue)) {
+      return true;
+    } else if (FALSE_VALUES.includes(lowerValue)) {
+      return false;
+    }
+  }
+  return !!parsed;
 };
 
-export const evaluatesFalse = (value: string | boolean): boolean => {
-  return typeof value === "string" ? ["f", "false", "n", "no"].includes(value) : value;
-};
+/** Evaluate a term the way the `isFalse` operator does, as the opposite of `evaluatesTrue`. */
+export const evaluatesFalse = (value: unknown): boolean => !evaluatesTrue(value);
 
 export const evaluatesNull = (value: unknown): boolean => {
   const nullValues: Array<unknown> = [undefined, null, 0, Number.NaN, false, ""];
@@ -198,26 +212,11 @@ export const evaluate = (expression: ConditionalExpression): boolean => {
     // attempt to compare
     try {
       switch (operator) {
+        // evaluatesTrue and evaluatesFalse parse the term themselves, so they get leftTerm
         case UnaryOperator.isTrue:
-          if (typeof left === "string") {
-            const lowerValue = left.toLowerCase();
-            if (evaluatesTrue(lowerValue)) {
-              return true;
-            } else if (evaluatesFalse(lowerValue)) {
-              return false;
-            }
-          }
-          return !!left;
+          return evaluatesTrue(leftTerm);
         case UnaryOperator.isFalse:
-          if (typeof left === "string") {
-            const lowerValue = left.toLowerCase();
-            if (evaluatesTrue(lowerValue)) {
-              return false;
-            } else if (evaluatesFalse(lowerValue)) {
-              return true;
-            }
-          }
-          return !left;
+          return evaluatesFalse(leftTerm);
         case UnaryOperator.doesNotExist:
           return evaluatesNull(left);
         case UnaryOperator.exists:
