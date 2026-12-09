@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import {
   batchFlowTrigger,
   configPage,
@@ -11,13 +12,43 @@ import {
   userActivatedConnection,
   userLevelConfigPage,
 } from "..";
-import type { ConfigVar, TriggerPayload, TriggerReference } from "../types";
+import { BinaryOperator, type ConditionalExpression } from "../conditionalLogic/types";
+import type {
+  ActionContext,
+  ComponentRegistry,
+  ConfigVar,
+  TriggerPayload,
+  TriggerReference,
+} from "../types";
 import {
   convertConfigPages,
   convertConfigVar,
   convertFlow,
   convertQueueConfig,
 } from "./convertIntegration";
+
+const buildConfigVarKinds = (): Record<
+  string,
+  Exclude<ConfigVar, { dataType: "htmlElement" }>
+> => ({
+  standard: { dataType: "string", stableKey: "standard", defaultValue: "unchanged" },
+  collection: { dataType: "number", stableKey: "collection", collectionType: "valuelist" },
+  fieldMapping: {
+    dataType: "fieldMapping",
+    stableKey: "field-mapping",
+    source: { staticOptions: [{ key: "email" }] },
+    destination: { staticOptions: [{ key: "Email" }] },
+  },
+  dataSource: {
+    stableKey: "data-source",
+    dataSourceType: "string",
+    perform: async () => ({ result: "value" }),
+  },
+  connection: { dataType: "connection", stableKey: "connection", inputs: {} },
+  organization: organizationActivatedConnection({ stableKey: "organization" }),
+  customer: customerActivatedConnection({ stableKey: "customer" }),
+  user: userActivatedConnection({ stableKey: "user" }),
+});
 
 describe("convertFlow with polling triggers", () => {
   const baseFlowInput = {
@@ -497,6 +528,50 @@ describe("convertFlow with polling triggers", () => {
 });
 
 describe("convertConfigPages", () => {
+  it.each([false, true])("preserves HTML conditions on user-level=%s pages", (userLevel) => {
+    const activeIf: ConditionalExpression = [
+      BinaryOperator.equal,
+      { type: "configVar", value: "Region" },
+      { type: "value", value: "EU" },
+    ];
+    const elements = {
+      Region: configVar({ dataType: "string", stableKey: "region" }),
+      conditional: {
+        type: "htmlElement" as const,
+        value: "<img src='example.png'>",
+        activeIf,
+      },
+      unconditional: { type: "htmlElement" as const, value: "<h1>Welcome</h1>" },
+      legacy: "<p>Legacy</p>",
+      "<p>Existing representation</p>": {
+        dataType: "htmlElement" as const,
+        stableKey: "existing",
+        defaultValue: "<p>This is not the legacy element content</p>",
+        activeIf,
+      },
+    };
+    const pages = { Settings: { elements } };
+    const expectedElements = [
+      { type: "configVar", value: "Region" },
+      { type: "htmlElement", value: elements.conditional.value, activeIf },
+      { type: "htmlElement", value: elements.unconditional.value },
+      { type: "htmlElement", value: elements.legacy },
+      { type: "htmlElement", value: "<p>Existing representation</p>", activeIf },
+    ];
+    expect(convertConfigPages(pages, userLevel)[0].elements).toEqual(expectedElements);
+
+    const result = integration({
+      name: "Conditional HTML",
+      flows: [],
+      ...(userLevel ? { userLevelConfigPages: pages } : { configPages: pages }),
+    });
+    const definition = parse(result.codeNativeIntegrationYAML);
+    expect(definition.configPages[0].elements).toEqual(expectedElements);
+    expect(definition.requiredConfigVars.map(({ key }: { key: string }) => key)).toEqual([
+      "Region",
+    ]);
+  });
+
   it("refuses a user-activated connection declared on an ordinary config page", () => {
     const pages = {
       Connections: {
@@ -761,6 +836,96 @@ describe("convertConfigPages", () => {
 describe("convertConfigVar", () => {
   const referenceKey = "test-component";
   const componentRegistry = {};
+
+  describe.each(
+    Object.entries(buildConfigVarKinds()),
+  )("%s deployment conditions", (_kind, configVar) => {
+    const activeIf: ConditionalExpression = [
+      BinaryOperator.equal,
+      { type: "configVar", value: "Region" },
+      { type: "value", value: "EU" },
+    ];
+
+    it.each([true, false])("preserves required=%s and activeIf", (required) => {
+      const result = convertConfigVar(
+        "Setting",
+        { ...configVar, required, activeIf },
+        referenceKey,
+        componentRegistry,
+      );
+      expect(result).toEqual({
+        ...convertConfigVar("Setting", configVar, referenceKey, componentRegistry),
+        required,
+        activeIf,
+      });
+      expect(result.activeIf).toBe(activeIf);
+    });
+
+    it("omits unspecified conditions so platform defaults remain in effect", () => {
+      const result = convertConfigVar("Setting", configVar, referenceKey, componentRegistry);
+      expect(result).not.toHaveProperty("required");
+      expect(result).not.toHaveProperty("activeIf");
+    });
+
+    it("supports requiredness independently of visibility conditions", () => {
+      const result = convertConfigVar(
+        "Setting",
+        { ...configVar, required: false },
+        referenceKey,
+        componentRegistry,
+      );
+      expect(result.required).toBe(false);
+      expect(result).not.toHaveProperty("activeIf");
+    });
+
+    it("supports visibility conditions without overriding requiredness", () => {
+      const result = convertConfigVar(
+        "Setting",
+        { ...configVar, activeIf },
+        referenceKey,
+        componentRegistry,
+      );
+      expect(result.activeIf).toBe(activeIf);
+      expect(result).not.toHaveProperty("required");
+    });
+  });
+
+  it.each([false, true])("emits config variable conditions on user-level=%s pages", (userLevel) => {
+    const activeIf: ConditionalExpression = [
+      BinaryOperator.equal,
+      { type: "configVar", value: "Region" },
+      { type: "value", value: "EU" },
+    ];
+    const pages = {
+      Settings: {
+        elements: {
+          Region: configVar({ dataType: "string", stableKey: "region" }),
+          Endpoint: configVar({
+            dataType: "string",
+            stableKey: "endpoint",
+            required: false,
+            activeIf,
+          }),
+        },
+      },
+    };
+    const result = integration({
+      name: "Conditional config variables",
+      flows: [],
+      ...(userLevel ? { userLevelConfigPages: pages } : { configPages: pages }),
+    });
+    const definition = parse(result.codeNativeIntegrationYAML);
+    expect(definition.requiredConfigVars).toEqual([
+      expect.objectContaining({ key: "Region" }),
+      expect.objectContaining({ key: "Endpoint", required: false, activeIf }),
+    ]);
+    expect(definition.requiredConfigVars[0]).not.toHaveProperty("required");
+    expect(definition.requiredConfigVars[0]).not.toHaveProperty("activeIf");
+    expect(definition.configPages[0].elements).toEqual([
+      { type: "configVar", value: "Region" },
+      { type: "configVar", value: "Endpoint" },
+    ]);
+  });
 
   describe("scoped config vars", () => {
     it("emits a reference to the scoped config variable by stable key", () => {
@@ -1098,6 +1263,286 @@ describe("convertConfigVar", () => {
 
       expect("scheduleType" in result && result.scheduleType).toBe("hour");
     });
+  });
+
+  describe("field mapping config vars", () => {
+    // Modeled on the platform acceptance test component `fieldMappingComponent.ts`.
+    const fieldMappingRegistry = {
+      fieldMappingDataSources: {
+        key: "fieldMappingDataSources",
+        public: false,
+        signature: "field-mapping-signature",
+        actions: {},
+        triggers: {},
+        dataSources: {
+          listSourceFields: {
+            key: "listSourceFields",
+            dataSourceType: "picklist",
+            inputs: { objectName: { inputType: "string" } },
+          },
+          objectName: {
+            key: "objectName",
+            dataSourceType: "string",
+            inputs: {},
+          },
+        },
+        connections: {},
+      },
+    } as unknown as ComponentRegistry;
+
+    const sourceReference = {
+      component: "fieldMappingDataSources",
+      key: "listSourceFields",
+      values: { objectName: { value: "Lead" } },
+    };
+    const staticDestination = { staticOptions: [{ key: "Email", label: "Email" }] };
+    const inlineSide = { perform: async () => ({ result: ["Email"] }) };
+
+    it("writes the field mapping block for a reference side and a static side", () => {
+      const result = convertConfigVar(
+        "Contact Field Mapping",
+        configVar({
+          stableKey: "contact-field-mapping",
+          dataType: "fieldMapping",
+          description: "Map leads to contacts",
+          source: sourceReference,
+          destination: staticDestination,
+          rules: [
+            { mode: "static", sourceField: "Lead.email", destField: "Email" },
+            { mode: "required", destField: "LastName" },
+          ],
+          allowAdditionalMappings: true,
+          allowNewFields: false,
+        }),
+        referenceKey,
+        fieldMappingRegistry,
+      );
+
+      expect(result).toEqual({
+        key: "Contact Field Mapping",
+        stableKey: "contact-field-mapping",
+        description: "Map leads to contacts",
+        dataType: "fieldMapping",
+        orgOnly: false,
+        meta: { visibleToCustomerDeployer: true, visibleToOrgDeployer: true },
+        fieldMapping: {
+          source: {
+            dataSource: {
+              component: {
+                key: "fieldMappingDataSources",
+                signature: "field-mapping-signature",
+                isPublic: false,
+              },
+              key: "listSourceFields",
+            },
+            inputs: {
+              objectName: {
+                type: "value",
+                value: "Lead",
+                meta: {
+                  orgOnly: false,
+                  visibleToCustomerDeployer: true,
+                  visibleToOrgDeployer: true,
+                },
+              },
+            },
+          },
+          destination: { staticOptions: [{ key: "Email", label: "Email" }] },
+          allowAdditionalMappings: true,
+          allowNewFields: false,
+          rules: [
+            { mode: "static", sourceField: "Lead.email", destField: "Email" },
+            { mode: "required", destField: "LastName" },
+          ],
+        },
+      });
+    });
+
+    it("writes an inline side as a data source of the CNI component", () => {
+      const result = convertConfigVar(
+        "Contact Field Mapping",
+        configVar({
+          stableKey: "contact-field-mapping",
+          dataType: "fieldMapping",
+          source: inlineSide,
+          destination: inlineSide,
+        }),
+        referenceKey,
+        fieldMappingRegistry,
+      );
+
+      const component = { key: referenceKey, version: "LATEST", isPublic: false };
+      expect("fieldMapping" in result && result.fieldMapping).toMatchObject({
+        source: { dataSource: { key: "contactFieldMappingSource", component } },
+        destination: { dataSource: { key: "contactFieldMappingDestination", component } },
+      });
+      expect("fieldMapping" in result && result.fieldMapping.source).not.toHaveProperty("inputs");
+      expect("fieldMapping" in result && result.fieldMapping.destination).not.toHaveProperty(
+        "inputs",
+      );
+    });
+
+    it("writes no attribute that the platform refuses for a field mapping", () => {
+      const result = convertConfigVar(
+        "Contact Field Mapping",
+        configVar({
+          stableKey: "contact-field-mapping",
+          dataType: "fieldMapping",
+          source: sourceReference,
+          destination: staticDestination,
+        }),
+        referenceKey,
+        fieldMappingRegistry,
+      );
+
+      for (const attribute of [
+        "defaultValue",
+        "collectionType",
+        "pickList",
+        "dataSource",
+        "inputs",
+      ]) {
+        expect(result).not.toHaveProperty(attribute);
+      }
+    });
+
+    it("sets orgOnly and meta from the visibility", () => {
+      const visibility = {
+        permissionAndVisibilityType: "organization",
+        visibleToOrgDeployer: false,
+      } as const;
+      const result = convertConfigVar(
+        "Contact Field Mapping",
+        configVar({
+          stableKey: "contact-field-mapping",
+          dataType: "fieldMapping",
+          source: staticDestination,
+          destination: staticDestination,
+          ...visibility,
+        }),
+        referenceKey,
+        fieldMappingRegistry,
+      );
+      const stringResult = convertConfigVar(
+        "A String",
+        configVar({ stableKey: "a-string", dataType: "string", ...visibility }),
+        referenceKey,
+        fieldMappingRegistry,
+      );
+
+      expect(result).toMatchObject({ orgOnly: true });
+      expect("meta" in result && result.meta).toEqual("meta" in stringResult && stringResult.meta);
+    });
+
+    it("refuses a side that references a data source that is not a picklist", () => {
+      expect(() =>
+        convertConfigVar(
+          "Contact Field Mapping",
+          configVar({
+            stableKey: "contact-field-mapping",
+            dataType: "fieldMapping",
+            source: { component: "fieldMappingDataSources", key: "objectName", values: {} },
+            destination: staticDestination,
+          }),
+          referenceKey,
+          fieldMappingRegistry,
+        ),
+      ).toThrow(
+        'Field mapping "Contact Field Mapping" source must use a picklist data source. Data source "objectName" of component "fieldMappingDataSources" is a string data source.',
+      );
+    });
+  });
+});
+
+describe("field mapping config vars in an integration", () => {
+  const sourceFields = { result: [{ key: "email", label: "Email" }] };
+  const fieldMappingIntegration = () =>
+    integration({
+      name: "Field Mapping Integration",
+      flows: [
+        flow({
+          name: "Field Mapping Flow",
+          stableKey: "field-mapping-flow",
+          description: "Reads the field mapping",
+          onExecution: async () => ({ data: null }),
+        }),
+      ],
+      configPages: {
+        Mapping: configPage({
+          elements: {
+            "Contact Field Mapping": configVar({
+              stableKey: "contact-field-mapping",
+              dataType: "fieldMapping",
+              source: { perform: async () => sourceFields },
+              destination: { staticOptions: [{ key: "Email" }] },
+            }),
+          },
+        }),
+      },
+    });
+
+  it("publishes each inline side as a picklist data source of the CNI component", async () => {
+    const cni = fieldMappingIntegration();
+    const dataSource = cni.dataSources.contactFieldMappingSource;
+
+    expect(dataSource).toMatchObject({
+      key: "contactFieldMappingSource",
+      dataSourceType: "picklist",
+    });
+    await expect(dataSource.perform({ configVars: {} } as ActionContext, {})).resolves.toEqual(
+      sourceFields,
+    );
+    expect(cni.dataSources).not.toHaveProperty("contactFieldMappingDestination");
+  });
+
+  it("writes the field mapping into the YAML", () => {
+    const cni = fieldMappingIntegration();
+    const definition = parse(cni.codeNativeIntegrationYAML ?? "");
+    const configVariable = definition.requiredConfigVars.find(
+      ({ key }: { key: string }) => key === "Contact Field Mapping",
+    );
+
+    expect(configVariable).toMatchObject({
+      dataType: "fieldMapping",
+      fieldMapping: {
+        source: {
+          dataSource: {
+            key: "contactFieldMappingSource",
+            component: { version: "LATEST", isPublic: false },
+          },
+        },
+        destination: { staticOptions: [{ key: "Email" }] },
+      },
+    });
+    expect(configVariable.fieldMapping).not.toHaveProperty("rules");
+    expect(configVariable.fieldMapping).not.toHaveProperty("allowAdditionalMappings");
+    expect(configVariable.fieldMapping).not.toHaveProperty("allowNewFields");
+  });
+
+  it("refuses a field mapping data source key that another config var uses", () => {
+    expect(() =>
+      integration({
+        name: "Field Mapping Collision",
+        flows: [],
+        configPages: {
+          Mapping: configPage({
+            elements: {
+              Contact: configVar({
+                stableKey: "contact",
+                dataType: "fieldMapping",
+                source: { perform: async () => sourceFields },
+                destination: { staticOptions: [{ key: "Email" }] },
+              }),
+              "Contact Source": dataSourceConfigVar({
+                stableKey: "contact-source",
+                dataSourceType: "picklist",
+                perform: async () => ({ result: ["a"] }),
+              }),
+            },
+          }),
+        },
+      }),
+    ).toThrow("Field mapping data source key collision: contactSource");
   });
 });
 

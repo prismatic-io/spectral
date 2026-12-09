@@ -7,6 +7,7 @@ import { isComponentReference } from "./ComponentRegistry";
 import type {
   ConfigPage,
   ConfigPages,
+  HtmlElement,
   UserLevelConfigPage,
   UserLevelConfigPages,
 } from "./ConfigPages";
@@ -16,11 +17,15 @@ import type {
   OAuth2ConnectionDefinition,
   OAuth2Type,
 } from "./ConnectionDefinition";
+import type { ConditionalExpression } from "./conditional-logic";
 import type { DataSourceDefinition } from "./DataSourceDefinition";
+import type { DataSourcePerformFunction } from "./DataSourcePerformFunction";
 import type { CollectionDataSourceType, DataSourceType } from "./DataSourceResult";
 import type {
   ConfigVarResultCollection,
   Connection,
+  Element,
+  FieldMappingValue,
   Inputs,
   JSONForm,
   ObjectFieldMap,
@@ -43,6 +48,7 @@ export type ConfigVarDataType =
   | "schedule"
   | "objectSelection"
   | "objectFieldMap"
+  | "fieldMapping"
   | "jsonForm"
   | "htmlElement";
 
@@ -58,6 +64,8 @@ type ConfigVarDataTypeDefaultValueMap<
     schedule: string;
     objectSelection: ObjectSelection;
     objectFieldMap: ObjectFieldMap;
+    /** A field mapping has no default value. Its static and fully pinned rules give the first value. */
+    fieldMapping: never;
     jsonForm: JSONForm;
     htmlElement: string;
   },
@@ -75,6 +83,7 @@ type ConfigVarDataTypeRuntimeValueMap<
     schedule: Schedule;
     objectSelection: ObjectSelection;
     objectFieldMap: ObjectFieldMap;
+    fieldMapping: FieldMappingValue;
     jsonForm: unknown;
     htmlElement: string;
   },
@@ -85,7 +94,7 @@ export type CollectionType = "valuelist" | "keyvaluelist";
 
 type ConfigVarSingleDataType = Extract<
   ConfigVarDataType,
-  "schedule" | "objectSelection" | "objectFieldMap" | "jsonForm"
+  "schedule" | "objectSelection" | "objectFieldMap" | "fieldMapping" | "jsonForm"
 >;
 
 export type PermissionAndVisibilityType = "customer" | "embedded" | "organization";
@@ -128,13 +137,22 @@ interface ConfigVarInputVisibility {
   visibleToOrgDeployer?: boolean;
 }
 
+/** Deployment conditions for configuration variables, validated by the platform. */
+export interface ConfigVarConditions {
+  /** Whether an active config variable must have a value. Defaults to true. */
+  required?: boolean;
+  /** Omit to keep this config variable active unconditionally. */
+  activeIf?: ConditionalExpression;
+}
+
 /** Common attribute shared by all types of config variables. */
 export type BaseConfigVar = {
   /** A unique, unchanging value that is used to maintain identity for the config variable even if the key changes. */
   stableKey: string;
   /** Description for this config variable. */
   description?: string;
-} & ConfigVarVisibility;
+} & ConfigVarVisibility &
+  ConfigVarConditions;
 
 type GetDynamicProperties<
   TValue,
@@ -222,6 +240,64 @@ type ObjectSelectionConfigVar = CreateStandardConfigVar<"objectSelection">;
 
 type ObjectFieldMapConfigVar = CreateStandardConfigVar<"objectFieldMap">;
 
+/** How the deploying user can change a mapping rule. */
+export type FieldMappingRuleMode = "required" | "optional" | "static";
+
+/**
+ * A mapping that the author defines. The config wizard shows the rules in this order.
+ *
+ * - `static`: maps `sourceField` to `destField`. The deploying user cannot change it.
+ * - `required`: pins one or both fields. The value must have a mapping that matches it.
+ * - `optional`: pins one or both fields. The deploying user can change or remove it.
+ */
+export type FieldMappingRule =
+  | { mode: "static"; sourceField: string; destField: string }
+  | { mode: "required" | "optional"; sourceField: string; destField?: string }
+  | { mode: "required" | "optional"; sourceField?: string; destField: string };
+
+/**
+ * A picklist data source of a component in the component registry. Without a typed
+ * registry, every data source reference is permitted.
+ */
+export type FieldMappingDataSourceReference = ComponentRegistryDataSource extends infer TDataSource
+  ? TDataSource extends ComponentRegistryDataSource
+    ? "picklist" extends TDataSource["dataSourceType"]
+      ? TDataSource["reference"]
+      : never
+    : never
+  : never;
+
+/** A picklist data source that the integration defines inline. */
+export type FieldMappingInlineDataSource = {
+  /** Gets the fields of this side for the config wizard. */
+  perform: DataSourcePerformFunction<Inputs, ConfigVarResultCollection, "picklist">;
+};
+
+/** Fields that the author supplies. The platform needs at least one. */
+export type FieldMappingStaticOptions = {
+  staticOptions: Element[];
+};
+
+/** Where the fields of one side of a field mapping come from. */
+export type FieldMappingSide =
+  | FieldMappingDataSourceReference
+  | FieldMappingInlineDataSource
+  | FieldMappingStaticOptions;
+
+/** A config variable that maps the fields of a source to the fields of a destination. */
+export type FieldMappingConfigVar = CreateStandardConfigVar<"fieldMapping"> & {
+  /** Where the source fields come from. */
+  source: FieldMappingSide;
+  /** Where the destination fields come from. */
+  destination: FieldMappingSide;
+  /** The mappings that the author defines. */
+  rules?: FieldMappingRule[];
+  /** If true, the deploying user can add mappings that are not rules. @default false */
+  allowAdditionalMappings?: boolean;
+  /** If true, the deploying user can map fields that the sides do not list. @default false */
+  allowNewFields?: boolean;
+};
+
 type DataSourceReset = {
   /** Either always prompt a user to reset the data source when a dependent config variable changes, or always reset the data source */
   mode: "prompt" | "always";
@@ -238,7 +314,9 @@ type JsonFormDataSourceDefinitionConfigVar = DataSourceDefinitionConfigVar & {
   dataSourceReset?: DataSourceReset;
 };
 
-type HtmlElementConfigVar = CreateStandardConfigVar<"htmlElement">;
+type HtmlElementConfigVar = CreateStandardConfigVar<"htmlElement"> & {
+  required?: never;
+};
 
 export type StandardConfigVar =
   | StringConfigVar
@@ -251,6 +329,7 @@ export type StandardConfigVar =
   | ScheduleConfigVar
   | ObjectSelectionConfigVar
   | ObjectFieldMapConfigVar
+  | FieldMappingConfigVar
   | JsonFormConfigVar
   | HtmlElementConfigVar;
 
@@ -417,7 +496,7 @@ type GetDataSourceReference<
  * Not exported. Mapping an element to its runtime type is the same work whichever page
  * it was declared on, so the helpers below should not appear to require a page kind.
  */
-type AnyPageElement = string | ConfigVar;
+type AnyPageElement = string | HtmlElement | ConfigVar;
 
 type DataSourceToRuntimeType<TElement extends AnyPageElement> =
   TElement extends DataSourceDefinitionConfigVar
@@ -501,6 +580,9 @@ export const isHtmlElementConfigVar = (cv: ConfigVar): cv is HtmlElementConfigVa
 
 export const isCodeConfigVar = (cv: ConfigVar): cv is CodeConfigVar =>
   "dataType" in cv && cv.dataType === "code";
+
+export const isFieldMappingConfigVar = (cv: ConfigVar): cv is FieldMappingConfigVar =>
+  "dataType" in cv && cv.dataType === "fieldMapping";
 
 export const isScheduleConfigVar = (cv: ConfigVar): cv is ScheduleConfigVar =>
   "dataType" in cv && cv.dataType === "schedule";

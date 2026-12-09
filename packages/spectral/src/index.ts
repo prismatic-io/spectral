@@ -498,6 +498,33 @@ export const userLevelConfigPage = <T extends UserLevelConfigPage = UserLevelCon
  *   description: "When to run the sync",
  *   timeZone: "America/Chicago",
  * });
+ *
+ * @example
+ * import { configVar } from "@prismatic-io/spectral";
+ *
+ * // Field mapping config variable. The flow gets the mappings as
+ * // `{ key: sourceField, value: destField }[]`.
+ * const contactFieldMapping = configVar({
+ *   stableKey: "contact-field-mapping",
+ *   dataType: "fieldMapping",
+ *   description: "Map lead fields to contact fields",
+ *   source: {
+ *     component: "salesforce",
+ *     key: "listLeadFields",
+ *     values: { connection: { configVar: "Salesforce Connection" } },
+ *   },
+ *   destination: {
+ *     staticOptions: [
+ *       { key: "Email", label: "Email" },
+ *       { key: "LastName", label: "Last Name" },
+ *     ],
+ *   },
+ *   rules: [
+ *     { mode: "static", sourceField: "Email", destField: "Email" },
+ *     { mode: "required", destField: "LastName" },
+ *   ],
+ *   allowAdditionalMappings: true,
+ * });
  */
 export const configVar = <T extends StandardConfigVar>(definition: T): T => definition;
 
@@ -578,7 +605,9 @@ export const connectionConfigVar = <T extends ConnectionConfigVar = ConnectionCo
  *   stableKey: "shared-slack-connection",
  * });
  */
-export const customerActivatedConnection = <T extends { stableKey: string }>(
+export const customerActivatedConnection = <
+  T extends Omit<CustomerActivatedConnectionConfigVar, "dataType">,
+>(
   definition: T,
 ): CustomerActivatedConnectionConfigVar => {
   return { ...definition, dataType: "connection" };
@@ -599,7 +628,9 @@ export const customerActivatedConnection = <T extends { stableKey: string }>(
  *   stableKey: "org-slack-connection",
  * });
  */
-export const organizationActivatedConnection = <T extends { stableKey: string }>(
+export const organizationActivatedConnection = <
+  T extends Omit<OrganizationActivatedConnectionConfigVar, "dataType">,
+>(
   definition: T,
 ): OrganizationActivatedConnectionConfigVar => {
   return { ...definition, dataType: "connection" };
@@ -620,7 +651,9 @@ export const organizationActivatedConnection = <T extends { stableKey: string }>
  *   stableKey: "user-slack-connection",
  * });
  */
-export const userActivatedConnection = <T extends { stableKey: string }>(
+export const userActivatedConnection = <
+  T extends Omit<UserActivatedConnectionConfigVar, "dataType">,
+>(
   definition: T,
 ): UserActivatedConnectionConfigVar => {
   return { ...definition, dataType: "userScopedConnection" };
