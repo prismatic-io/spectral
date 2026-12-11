@@ -87,12 +87,12 @@ const getEndLabelArgument = (node: TSESTree.CallExpression): TSESTree.Expression
   }
 
   for (const property of argument.properties) {
-    if (property.type !== "Property" || property.value.type === "AssignmentPattern") {
+    if (property.type !== "Property") {
       continue;
     }
 
     if (ASTUtils.getPropertyName(property) === "label") {
-      return property.value as TSESTree.Expression;
+      return property.value;
     }
   }
 
