@@ -314,18 +314,18 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.4.15",
-    "@fast-check/vitest": "^0.5.0",
+    "@fast-check/vitest": "^0.6.0",
     "@types/ejs": "3.1.5",
-    "@types/lodash": "^4.17.27",
-    "@types/node": "^26.6.6",
+    "@types/lodash": "^4.17.28",
+    "@types/node": "^26.6.11",
     "@types/prettier": "^3.0.0",
     "@types/sax": "^1.2.7",
     "@types/valid-url": "^1.0.7",
-    "@vitest/ui": "^5.1.1",
+    "@vitest/ui": "^5.1.2",
     "copyfiles": "2.4.1",
     "fast-check": "^4.11.0",
     "jest": "^30",
     "typescript": "6.0.3",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
