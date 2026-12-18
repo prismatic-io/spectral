@@ -121,8 +121,8 @@ export const connectionValue = (
     throw new Error("Unable to find connection value.");
   }
   const result: ConnectionValue = {
-    ...JSON.parse(value),
     key: "",
+    ...JSON.parse(value),
   };
   return result;
 };
@@ -674,11 +674,11 @@ const createScopedConnections = (
  * @returns An object with `result` (the flow execution return value) and `loggerMock`.
  * @see {@link https://prismatic.io/docs/custom-connectors/unit-testing/ | Unit Testing}
  * @example
- * import { invokeFlow } from "@prismatic-io/spectral/testing";
+ * import testing from "@prismatic-io/spectral";
  * import { myFlow } from "./flows";
  *
  * it("should execute the flow end-to-end", async () => {
- *   const { result } = await invokeFlow(myFlow, {
+ *   const { result } = await testing.invokeFlow(myFlow, {
  *     configVars: {
  *       "Acme API Endpoint": "https://api.acme.com",
  *       "Acme Connection": {
@@ -1289,7 +1289,9 @@ export class FlowTestHarness<TFlow extends HarnessFlow> {
 export default {
   loggerMock,
   invoke,
+  invokeFlow,
   invokeTrigger,
   createHarness,
   invokeDataSource,
+  connectionValue,
 };
