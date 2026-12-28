@@ -1362,6 +1362,7 @@ export const componentManifests = <T extends Record<string, ComponentManifest>>(
   definition;
 
 export * as conditionalLogic from "./conditionalLogic";
+export * from "./configurationMigrations";
 export * from "./errors";
 // Used by generated code (component manifests, the low-code converter) that runs inside a
 // code-native integration; exported here so that code never has to reach into dist/.
