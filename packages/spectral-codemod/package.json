@@ -52,9 +52,9 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.4.15",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@types/semver": "^7.8.0",
-    "tsdown": "0.23.8",
+    "tsdown": "0.23.10",
     "typescript": "^6",
     "vitest": "^5.1.2"
   }
