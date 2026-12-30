@@ -1,14 +1,13 @@
 <div align="center">
-  <img src="https://prismatic.io/favicon-48x48.png" />
+  <img src="https://prismatic.io/favicon-48x48.png" alt="Prismatic" />
   <h1>@prismatic-io/eslint-plugin-spectral</h1>
 </div>
 
-This package contains [ESLint](https://eslint.org/) rules for building Prismatic connectors and
-code-native integrations.
+This package contains [ESLint](https://eslint.org/) rules for [Prismatic](https://prismatic.io/docs/) code-native integrations. They catch mistakes in the calls that group a flow's logs into [sections](https://prismatic.io/docs/integrations/code-native/logging-and-sections/).
 
-Most developers should not install this package directly — it is enabled for you by
-[`@prismatic-io/eslint-config-spectral`](../eslint-config-spectral), which is what
-`prism integrations:init` scaffolds into new projects.
+Most developers should not install this package directly. It is enabled for you by
+[`@prismatic-io/eslint-config-spectral`](https://github.com/prismatic-io/spectral/tree/main/packages/eslint-config-spectral),
+the ESLint config for projects that use the legacy toolchain.
 
 ## Rules
 
@@ -124,7 +123,7 @@ well under the limit. A loop over a handful of records is fine, and silencing th
 ## Limitations
 
 Each function body is analyzed on its own, in source order. That keeps the rules free of false
-positives on ordinary code, at the cost of two blind spots:
+positives on ordinary code, at the cost of three blind spots:
 
 - A section opened in one function and closed in another is not tracked. Keep a section's start and
   end in the same function.
@@ -134,39 +133,6 @@ positives on ordinary code, at the cost of two blind spots:
   interleave at runtime; no lint rule can see that. Sections are designed for a linear, top-level
   flow body.
 
-## What is Prismatic?
-
-Prismatic is the leading embedded iPaaS, enabling B2B SaaS teams to ship product integrations faster and with less dev time. The only embedded iPaaS that empowers both developers and non-developers with tools for the complete integration lifecycle, Prismatic includes low-code and code-native building options, deployment and management tooling, and self-serve customer tools.
-
-Prismatic's unparalleled versatility lets teams deliver any integration from simple to complex in one powerful platform. SaaS companies worldwide, from startups to Fortune 500s, trust Prismatic to help connect their products to the other products their customers use.
-
-With Prismatic, you can:
-
-- Build [integrations](https://prismatic.io/docs/integrations/) using our [intuitive low-code designer](https://prismatic.io/docs/integrations/low-code-integration-designer/) or [code-native](https://prismatic.io/docs/integrations/code-native/) approach in your preferred IDE
-- Leverage pre-built [connectors](https://prismatic.io/docs/components/) for common integration tasks, or develop custom connectors using our TypeScript SDK
-- Embed a native [integration marketplace](https://prismatic.io/docs/embed/) in your product for customer self-service
-- Configure and deploy customer-specific integration instances with powerful configuration tools
-- Support customers efficiently with comprehensive [logging, monitoring, and alerting](https://prismatic.io/docs/monitor-instances/)
-- Run integrations in a secure, scalable infrastructure designed for B2B SaaS
-- Customize the platform to fit your product, industry, and development workflows
-
-## Who uses Prismatic?
-
-Prismatic is built for B2B software companies that need to provide integrations to their customers. Whether you're a growing SaaS startup or an established enterprise, Prismatic's platform scales with your integration needs.
-
-Our platform is particularly powerful for teams serving specialized vertical markets. We provide the flexibility and tools to build exactly the integrations your customers need, regardless of the systems you're connecting to or how unique your integration requirements may be.
-
-## What kind of integrations can you build using Prismatic?
-
-Prismatic supports integrations of any complexity - from simple data syncs to sophisticated, industry-specific solutions. Teams use it to build integrations between any type of system, whether modern SaaS or legacy with standard or custom protocols. Here are some example use cases:
-
-- Connect your product with customers' ERPs, CRMs, and other business systems
-- Process data from multiple sources with customer-specific transformation requirements
-- Automate workflows with customizable triggers, actions, and schedules
-- Handle complex authentication flows and data mapping scenarios
-
-For information on the Prismatic platform, check out our [website](https://prismatic.io/) and [docs](https://prismatic.io/docs/).
-
 ## License
 
-This repository is MIT licensed.
+This package is [MIT licensed](https://github.com/prismatic-io/spectral/blob/main/LICENSE).

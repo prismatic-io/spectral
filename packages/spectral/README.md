@@ -1,53 +1,126 @@
 <div align="center">
-  <img src="https://prismatic.io/favicon-48x48.png" />
+  <img src="https://prismatic.io/favicon-48x48.png" alt="Prismatic" />
   <h1>@prismatic-io/spectral</h1>
 </div>
 
-This repository contains code for Prismatic's TypeScript library, `spectral`, which is used to build custom Prismatic connectors and code-native integrations.
+Spectral is the TypeScript SDK for building custom connectors and code-native integrations on [Prismatic](https://prismatic.io/docs/).
 
-## Using Spectral
+## Get started
 
-To install spectral, run:
+The [Prism CLI](https://prismatic.io/docs/cli/) scaffolds a project with Spectral, a build, and tests already configured. Install it and log in:
+
+```bash
+npm install --global @prismatic-io/prism
+prism login
+```
+
+Then create a connector or a code-native integration:
+
+```bash
+prism components:init my-connector
+prism integrations:init my-integration
+```
+
+Each command creates a directory with the name you give it. Run `npm install` in that directory before you build. Your connector or integration is defined in `src/index.ts`.
+
+To add Spectral to an existing project instead, run:
 
 ```bash
 npm install @prismatic-io/spectral
 ```
 
-Please see our [documentation](https://prismatic.io/docs/custom-connectors/) on writing and publishing custom connectors for Prismatic's platform.
+## Write a connector
 
-## What is Prismatic?
+A connector packages actions, triggers, connections, and data sources for use in integrations. This connector has one action, which returns a greeting:
 
-Prismatic is the leading embedded iPaaS, enabling B2B SaaS teams to ship product integrations faster and with less dev time. The only embedded iPaaS that empowers both developers and non-developers with tools for the complete integration lifecycle, Prismatic includes low-code and code-native building options, deployment and management tooling, and self-serve customer tools.
+```ts
+import { action, component, input, util } from "@prismatic-io/spectral";
 
-Prismatic's unparalleled versatility lets teams deliver any integration from simple to complex in one powerful platform. SaaS companies worldwide, from startups to Fortune 500s, trust Prismatic to help connect their products to the other products their customers use.
+const greet = action({
+  display: { label: "Greet", description: "Return a greeting" },
+  inputs: {
+    name: input({
+      label: "Name",
+      type: "string",
+      required: true,
+      clean: util.types.toString,
+    }),
+  },
+  perform: async (context, { name }) => {
+    context.logger.info(`Greeting ${name}`);
+    return { data: `Hello, ${name}` };
+  },
+});
 
-With Prismatic, you can:
+export default component({
+  key: "greeter",
+  public: false,
+  display: {
+    label: "Greeter",
+    description: "Greets people by name",
+    iconPath: "icon.png",
+  },
+  actions: { greet },
+});
+```
 
-- Build [integrations](https://prismatic.io/docs/integrations/) using our [intuitive low-code designer](https://prismatic.io/docs/integrations/low-code-integration-designer/) or [code-native](https://prismatic.io/docs/integrations/code-native/) approach in your preferred IDE
-- Leverage pre-built [connectors](https://prismatic.io/docs/components/) for common integration tasks, or develop custom connectors using our TypeScript SDK
-- Embed a native [integration marketplace](https://prismatic.io/docs/embed/) in your product for customer self-service
-- Configure and deploy customer-specific integration instances with powerful configuration tools
-- Support customers efficiently with comprehensive [logging, monitoring, and alerting](https://prismatic.io/docs/monitor-instances/)
-- Run integrations in a secure, scalable infrastructure designed for B2B SaaS
-- Customize the platform to fit your product, industry, and development workflows
+From your project's directory, build the connector with `npm run build`, then publish it with `prism components:publish`.
 
-## Who uses Prismatic?
+## Write a code-native integration
 
-Prismatic is built for B2B software companies that need to provide integrations to their customers. Whether you're a growing SaaS startup or an established enterprise, Prismatic's platform scales with your integration needs.
+A code-native integration is made up of one or more [flows](https://prismatic.io/docs/integrations/code-native/flows/), each with a function that runs when the flow is triggered. This integration has one flow, which logs the body of each webhook request it receives:
 
-Our platform is particularly powerful for teams serving specialized vertical markets. We provide the flexibility and tools to build exactly the integrations your customers need, regardless of the systems you're connecting to or how unique your integration requirements may be.
+```ts
+import { flow, integration } from "@prismatic-io/spectral";
 
-## What kind of integrations can you build using Prismatic?
+const hello = flow({
+  name: "Hello",
+  stableKey: "hello",
+  description: "Log the webhook payload",
+  onExecution: async (context, params) => {
+    context.logger.info("Received", params.onTrigger.results.body.data);
+    return { data: null };
+  },
+});
 
-Prismatic supports integrations of any complexity - from simple data syncs to sophisticated, industry-specific solutions. Teams use it to build integrations between any type of system, whether modern SaaS or legacy with standard or custom protocols. Here are some example use cases:
+export default integration({
+  name: "Hello World",
+  description: "Logs incoming webhook requests",
+  flows: [hello],
+});
+```
 
-- Connect your product with customers' ERPs, CRMs, and other business systems
-- Process data from multiple sources with customer-specific transformation requirements
-- Automate workflows with customizable triggers, actions, and schedules
-- Handle complex authentication flows and data mapping scenarios
+From your project's directory, build the integration with `npm run build`, then import it and open it in Prismatic with `prism integrations:import --open`.
 
-For information on the Prismatic platform, check out our [website](https://prismatic.io/) and [docs](https://prismatic.io/docs/).
+## Entry points
+
+| Import from                      | For                                                                |
+| -------------------------------- | ------------------------------------------------------------------ |
+| `@prismatic-io/spectral`         | Connectors, integrations, types, and utilities                     |
+| `@prismatic-io/spectral/http`    | The HTTP client, such as `createClient`                            |
+| `@prismatic-io/spectral/testing` | Testing utilities, such as `createHarness` and `invokeFlow`        |
+| `@prismatic-io/spectral/tsdown`  | Build hooks for connectors that are also published as npm packages |
+
+Imports from `@prismatic-io/spectral/dist/` are deprecated. See the [10.35 upgrade guide](https://prismatic.io/docs/spectral/spectral-10-35-upgrade-guide/).
+
+## Documentation
+
+- [Set up your dev environment](https://prismatic.io/docs/custom-connectors/get-started/setup/)
+- Connectors: [overview](https://prismatic.io/docs/custom-connectors/), [actions](https://prismatic.io/docs/custom-connectors/actions/), [triggers](https://prismatic.io/docs/custom-connectors/triggers/), [connections](https://prismatic.io/docs/custom-connectors/connections/), [data sources](https://prismatic.io/docs/custom-connectors/data-sources/), [unit testing](https://prismatic.io/docs/custom-connectors/unit-testing/), [publishing](https://prismatic.io/docs/custom-connectors/publishing/)
+- Code-native integrations: [overview](https://prismatic.io/docs/integrations/code-native/), [first integration tutorial](https://prismatic.io/docs/get-started/build-integrations/first-integration-code-native/), [flows](https://prismatic.io/docs/integrations/code-native/flows/), [config wizard](https://prismatic.io/docs/integrations/code-native/config-wizard/), [testing](https://prismatic.io/docs/integrations/code-native/testing/)
+- Upgrades: [Spectral codemods](https://prismatic.io/docs/spectral/spectral-codemods/) and the [`@prismatic-io/spectral-codemod` README](https://github.com/prismatic-io/spectral/tree/main/packages/spectral-codemod)
+- [Example connectors and integrations](https://github.com/prismatic-io/examples)
+
+## AI coding assistants
+
+Prismatic's [agent skills](https://github.com/prismatic-io/agent-skills) teach your coding assistant to build, test, and deploy connectors and code-native integrations:
+
+```bash
+npx skills add prismatic-io/agent-skills
+```
+
+See the [agent skills documentation](https://prismatic.io/docs/agent-skills/).
 
 ## License
 
-This repository is MIT licensed.
+This package is [MIT licensed](https://github.com/prismatic-io/spectral/blob/main/packages/spectral/LICENSE).
